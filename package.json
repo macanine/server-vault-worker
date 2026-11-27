@@ -8,7 +8,7 @@
     "assets": "node scripts/build-assets.mjs",
     "db:local": "wrangler d1 migrations apply DB --local",
     "dev": "npm run assets && wrangler dev --ip 127.0.0.1 --port 8791",
-    "check": "tsc --noEmit && node --check public/app.js",
+    "check": "tsc --noEmit && node --check public/app.js && node --test tests/privacy.test.js",
     "deploy": "npm run assets && wrangler deploy"
   },
   "dependencies": {

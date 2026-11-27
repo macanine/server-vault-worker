@@ -2,6 +2,8 @@
 
 使用 Cloudflare Worker、D1 和 Bootstrap 的服务器凭据库。支持 IPv4、IPv6、域名、SSH 用户、端口和备注。每台服务器可保存密码，或 SSH 私钥及可选口令。
 
+界面默认打码清单、详情和备注里的 IPv4、IPv6。点击「显示 IP」可以临时展开，重新打开页面会恢复打码。搜索、复制 SSH 命令和 Agent API 仍使用原始地址。
+
 ![Server Vault 管理界面，使用虚构的演示服务器](docs/screenshot.png)
 
 ## 本机启动

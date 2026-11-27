@@ -1,3 +1,5 @@
+import { maskIpAddresses } from './privacy.js';
+
 const $ = id => document.getElementById(id);
 const field = (form, name) => form.elements.namedItem(name);
 const serverForm = $('server-form');
@@ -5,6 +7,8 @@ const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 
 
 let servers = [];
 let selectedId = null;
+let authFilter = '';
+let ipsVisible = false;
 let editRecord = null;
 let deleteRecord = null;
 let revealedCredential = null;
@@ -69,8 +73,12 @@ function setAuthenticated(authenticated) {
     $('admin-token').value = '';
     servers = [];
     selectedId = null;
+    authFilter = '';
+    ipsVisible = false;
+    $('search').value = '';
     editRecord = null;
     deleteRecord = null;
+    renderIpToggle();
     renderServers();
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     $('admin-token').focus();
@@ -107,8 +115,19 @@ async function copy(text, container = document.body) {
   return success;
 }
 
+function visibleText(value) {
+  return ipsVisible ? value : maskIpAddresses(value);
+}
+
 function hostPort(server) {
-  return `${server.host.includes(':') ? `[${server.host}]` : server.host}:${server.port}`;
+  const host = visibleText(server.host);
+  return `${server.host.includes(':') ? `[${host}]` : host}:${server.port}`;
+}
+
+function renderIpToggle() {
+  const toggle = $('toggle-ips');
+  toggle.setAttribute('aria-pressed', String(ipsVisible));
+  toggle.replaceChildren(icon(ipsVisible ? 'eye' : 'eye-slash'), ipsVisible ? '隐藏 IP' : '显示 IP');
 }
 
 function selected() { return servers.find(server => server.id === selectedId); }
@@ -117,15 +136,22 @@ function selectServer(id) {
   selectedId = id;
   for (const row of $('server-list').children) row.setAttribute('aria-pressed', String(row.dataset.id === id));
   renderDetail();
+  if (matchMedia('(max-width: 850px)').matches) $('server-details').scrollIntoView({ block: 'start' });
 }
 
 function renderServers() {
   const term = $('search').value.trim().toLowerCase();
-  const auth = $('filter-auth').value;
-  const filtered = servers.filter(server => (!auth || server.authType === auth) &&
+  const filtered = servers.filter(server => (!authFilter || server.authType === authFilter) &&
     [server.name, server.host, server.username, server.notes].some(value => value.toLowerCase().includes(term)));
   if (!filtered.some(server => server.id === selectedId)) selectedId = filtered[0]?.id ?? null;
-  $('server-count').textContent = `${servers.length} 台服务器${term || auth ? `，${filtered.length} 条匹配` : ''}`;
+  const keyCount = servers.filter(server => server.authType === 'ssh_key').length;
+  $('count-all').textContent = servers.length;
+  $('count-password').textContent = servers.length - keyCount;
+  $('count-key').textContent = keyCount;
+  for (const button of $('server-filters').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.authFilter === authFilter));
+  }
+  $('server-count').textContent = term || authFilter ? `${filtered.length} 条匹配` : `${servers.length} 台`;
   $('server-list').replaceChildren(...filtered.map(server => {
     const row = element('button', 'server-row');
     row.type = 'button';
@@ -134,8 +160,8 @@ function renderServers() {
     const artwork = element('span', 'row-icon');
     artwork.append(icon('hdd'));
     const text = element('span', 'row-text');
-    text.append(element('strong', '', server.name), element('small', '', hostPort(server)));
-    row.append(artwork, text, pill(server.authType));
+    text.append(element('strong', '', visibleText(server.name)), element('small', '', hostPort(server)));
+    row.append(artwork, text, pill(server.authType), icon('chevron-right'));
     row.addEventListener('click', () => selectServer(server.id));
     return row;
   }));
@@ -150,15 +176,18 @@ function renderDetail() {
   const record = selected();
   $('detail').hidden = !record;
   $('no-selection').hidden = Boolean(record);
-  if (!record) return;
-  $('detail-name').textContent = record.name;
+  if (!record) {
+    for (const id of ['detail-name', 'detail-host', 'detail-user', 'detail-port', 'detail-notes', 'detail-updated']) $(id).textContent = '';
+    return;
+  }
+  $('detail-name').textContent = visibleText(record.name);
   const badge = pill(record.authType);
   $('detail-type').className = badge.className;
   $('detail-type').textContent = badge.textContent;
-  $('detail-host').textContent = record.host;
+  $('detail-host').textContent = visibleText(record.host);
   $('detail-port').textContent = record.port;
-  $('detail-user').textContent = record.username;
-  $('detail-notes').textContent = record.notes.trim() || '暂无备注';
+  $('detail-user').textContent = visibleText(record.username);
+  $('detail-notes').textContent = visibleText(record.notes.trim()) || '暂无备注';
   $('detail-updated').textContent = `更新于 ${date.format(record.updatedAt)}`;
 }
 
@@ -174,7 +203,8 @@ function showPage(page) {
   $('agent-page').hidden = isServers;
   $('nav-servers').setAttribute('aria-current', isServers ? 'page' : 'false');
   $('nav-agent').setAttribute('aria-current', isServers ? 'false' : 'page');
-  $('breadcrumb').replaceChildren(icon('grid'), ' 工作区 ', element('span', 'slash', '/'), isServers ? ' 服务器' : ' AI 接入');
+  $('toggle-ips').hidden = !isServers;
+  $('breadcrumb').replaceChildren(icon('grid'), ' 凭据库 ', element('span', 'slash', '/'), isServers ? ' 服务器' : ' AI 接入');
 }
 
 function updateSecretFields() {
@@ -234,7 +264,18 @@ $('logout').addEventListener('click', event => act(event.currentTarget, async ()
 $('nav-servers').addEventListener('click', event => act(event.currentTarget, async () => { await loadServers(); showPage('servers'); }));
 $('nav-agent').addEventListener('click', () => showPage('agent'));
 $('search').addEventListener('input', renderServers);
-$('filter-auth').addEventListener('change', renderServers);
+$('server-filters').addEventListener('click', event => {
+  const button = event.target.closest('button[data-auth-filter]');
+  if (button) {
+    authFilter = button.dataset.authFilter;
+    renderServers();
+  }
+});
+$('toggle-ips').addEventListener('click', () => {
+  ipsVisible = !ipsVisible;
+  renderIpToggle();
+  renderServers();
+});
 $('add-server').addEventListener('click', () => openServer());
 $('empty-add').addEventListener('click', () => openServer());
 $('edit-server').addEventListener('click', () => openServer(selected()));
@@ -257,7 +298,7 @@ serverForm.addEventListener('submit', event => {
     }
     const saved = await request(record ? `/servers/${record.id}` : '/servers', { method: record ? 'PATCH' : 'POST', body: data });
     $('search').value = '';
-    $('filter-auth').value = '';
+    authFilter = '';
     await loadServers(saved.id);
     $('server-dialog').close();
     notify('服务器记录已保存。');
@@ -320,7 +361,7 @@ $('delete-server').addEventListener('click', () => {
   deleteRecord = selected();
   if (!deleteRecord) return;
   errorAt('delete-error');
-  $('delete-message').textContent = `删除「${deleteRecord.name}」的凭据记录？`;
+  $('delete-message').textContent = `删除「${visibleText(deleteRecord.name)}」的凭据记录？`;
   $('delete-dialog').showModal();
 });
 $('confirm-delete').addEventListener('click', event => act(event.currentTarget, async () => {
