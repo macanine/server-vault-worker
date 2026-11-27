@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Server Vault</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/vendor/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main id="login-page" class="login-page" hidden>
+    <div class="login-card">
+      <span class="brand-mark"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+      <h1>Server Vault</h1>
+      <p class="muted">登录服务器凭据库</p>
+      <form id="login-form">
+        <label class="form-label" for="admin-token">登录密码</label>
+        <input id="admin-token" class="form-control" type="password" required autocomplete="current-password" spellcheck="false">
+        <p class="form-error" id="login-error" role="alert" hidden></p>
+        <button class="btn btn-vault-primary w-100" type="submit">解锁凭据库 <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+      </form>
+    </div>
+  </main>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="rail" aria-label="工作区导航">
+      <div class="brand">
+        <span class="brand-mark"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+        <div><strong>Server Vault</strong><span>服务器凭据库</span></div>
+      </div>
+      <nav class="rail-nav">
+        <button id="nav-servers" class="nav-item" type="button" aria-current="page"><i class="bi bi-hdd-stack" aria-hidden="true"></i>服务器</button>
+        <button id="nav-agent" class="nav-item" type="button"><i class="bi bi-stars" aria-hidden="true"></i>AI 接入</button>
+      </nav>
+      <div class="rail-bottom"><span class="status-dot"></span>D1 · AES-256 加密</div>
+    </aside>
+
+    <main class="work-main">
+      <header class="work-top">
+        <span id="breadcrumb"><i class="bi bi-grid" aria-hidden="true"></i> 工作区 <span class="slash">/</span> 服务器</span>
+        <button id="logout" class="btn btn-vault-quiet" type="button"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> 退出</button>
+      </header>
+
+      <section id="servers-page" class="page-content">
+        <header class="page-heading">
+          <div><h1>服务器</h1><p id="server-count" class="muted" aria-live="polite"></p></div>
+          <button id="add-server" class="btn btn-vault-primary" type="button"><i class="bi bi-plus-lg" aria-hidden="true"></i> 添加服务器</button>
+        </header>
+
+        <div class="panels">
+          <section class="panel inventory" aria-label="服务器清单">
+            <header class="inventory-tools">
+              <div class="search-box"><i class="bi bi-search" aria-hidden="true"></i><input id="search" class="form-control" type="search" aria-label="搜索服务器" placeholder="搜索名称、地址或备注"></div>
+              <label for="filter-auth" class="visually-hidden">按凭据类型筛选</label>
+              <select id="filter-auth" class="form-select">
+                <option value="">全部类型</option><option value="password">密码</option><option value="ssh_key">SSH 私钥</option>
+              </select>
+            </header>
+            <div id="server-list" class="server-list" aria-label="服务器"></div>
+            <div id="server-empty" class="empty-pane" hidden>
+              <span class="empty-icon"><i class="bi bi-hdd-stack" aria-hidden="true"></i></span>
+              <h2 id="empty-heading">还没有服务器</h2>
+              <p id="empty-description" class="muted">添加第一台服务器，保存地址、登录凭据和备注。</p>
+              <button id="empty-add" class="btn btn-vault-secondary" type="button"><i class="bi bi-plus-lg" aria-hidden="true"></i> 添加服务器</button>
+            </div>
+          </section>
+
+          <section class="panel details" aria-label="服务器详情">
+            <div id="no-selection" class="empty-pane detail-empty">
+              <span class="empty-icon empty-icon-teal"><i class="bi bi-terminal" aria-hidden="true"></i></span>
+              <h2>选择一台服务器</h2>
+              <p class="muted">查看登录信息，或复制提示词交给本机 Agent。</p>
+            </div>
+            <div id="detail" hidden>
+              <header class="detail-heading">
+                <span class="record-icon"><i class="bi bi-hdd" aria-hidden="true"></i></span>
+                <div class="detail-name"><h2 id="detail-name"></h2><span id="detail-type" class="token-pill"></span></div>
+                <button id="edit-server" class="btn btn-vault-quiet" type="button" aria-label="编辑服务器" title="编辑服务器"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              </header>
+              <dl class="detail-meta">
+                <div><dt>主机地址</dt><dd id="detail-host" class="code-text"></dd></div>
+                <div><dt>SSH 用户</dt><dd id="detail-user" class="code-text"></dd></div>
+                <div><dt>端口</dt><dd id="detail-port" class="code-text"></dd></div>
+              </dl>
+              <div class="detail-actions">
+                <button id="copy-ssh" class="btn btn-vault-secondary" type="button"><i class="bi bi-terminal" aria-hidden="true"></i> 复制 SSH 命令</button>
+                <button id="show-credential" class="btn btn-vault-secondary" type="button"><i class="bi bi-eye" aria-hidden="true"></i> 查看凭据</button>
+              </div>
+              <section class="notes-section"><h3>备注</h3><p id="detail-notes"></p></section>
+              <section class="ai-callout">
+                <span class="callout-icon"><i class="bi bi-stars" aria-hidden="true"></i></span>
+                <div><h3>交给 AI 处理</h3><p>从这台服务器开始管理凭据。</p></div>
+                <button id="server-prompt" class="btn btn-vault-primary" type="button"><i class="bi bi-copy" aria-hidden="true"></i> 复制 AI 提示词</button>
+              </section>
+              <footer class="detail-footer"><span id="detail-updated"></span><button id="delete-server" class="btn btn-vault-danger" type="button">删除记录</button></footer>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section id="agent-page" class="page-content" hidden>
+        <header class="page-heading">
+          <div><h1>AI 接入</h1><p class="muted">复制一次，在本机 Agent 里管理整个凭据库。</p></div>
+          <button id="copy-agent" class="btn btn-vault-primary" type="button"><i class="bi bi-copy" aria-hidden="true"></i> 复制 AI 提示词</button>
+        </header>
+        <section class="panel agent-panel" aria-label="本机 Agent 接入说明">
+          <span class="record-icon"><i class="bi bi-terminal" aria-hidden="true"></i></span>
+          <h2>本机 Agent</h2>
+          <p class="muted">将接入提示词粘贴给支持 HTTP 请求的 Agent。它可以新增服务器、读取和更新密码或私钥，以及删除记录。</p>
+          <dl class="agent-meta"><dt>API 地址</dt><dd id="agent-origin" class="code-text"></dd></dl>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="server-dialog" class="vault-dialog" aria-labelledby="server-dialog-title">
+    <form id="server-form" autocomplete="off">
+      <header class="dialog-head"><h2 id="server-dialog-title">添加服务器</h2><button class="icon-close" type="button" data-close aria-label="关闭"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
+      <div class="dialog-body form-grid">
+        <label class="wide">名称<input class="form-control" name="name" required maxlength="120" placeholder="例如：香港 VPS"></label>
+        <label>主机地址<input class="form-control" name="host" required maxlength="255" placeholder="IP 或域名" spellcheck="false"></label>
+        <label>SSH 端口<input class="form-control" name="port" type="number" required min="1" max="65535" value="22"></label>
+        <label>SSH 用户<input class="form-control" name="username" required value="root" maxlength="64" spellcheck="false"></label>
+        <label id="edit-secret-option" class="secret-switch" hidden><input class="form-check-input" type="checkbox" name="replaceCredential"> 更换登录凭据</label>
+        <div id="secret-fields" class="wide form-grid">
+          <label class="wide">凭据类型<select class="form-select" name="authType"><option value="password">密码</option><option value="ssh_key">SSH 私钥</option></select></label>
+          <label id="password-field" class="wide">密码<input class="form-control" name="password" type="password" maxlength="4096" autocomplete="new-password"></label>
+          <label id="key-field" class="wide" hidden>SSH 私钥<textarea class="form-control code-text" name="privateKey" rows="4" maxlength="40000" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+          <label id="passphrase-field" class="wide" hidden>私钥口令（选填）<input class="form-control" name="passphrase" type="password" maxlength="4096" autocomplete="new-password"></label>
+        </div>
+        <label class="wide">备注<textarea class="form-control" name="notes" rows="3" maxlength="8000" placeholder="用途、机房、登录注意事项"></textarea></label>
+        <p id="server-form-error" class="form-error wide" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-foot"><button class="btn btn-vault-secondary" type="button" data-close>取消</button><button class="btn btn-vault-primary" type="submit">保存服务器</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="credential-dialog" class="vault-dialog" aria-labelledby="credential-title">
+    <header class="dialog-head"><h2 id="credential-title">登录凭据</h2><button class="icon-close" type="button" data-close aria-label="关闭"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
+    <div class="dialog-body">
+      <h3 id="credential-label">密码</h3><pre id="credential-value" class="secret-value"></pre>
+      <div id="credential-passphrase" hidden><h3>私钥口令</h3><pre id="passphrase-value" class="secret-value"></pre></div>
+    </div>
+    <footer class="dialog-foot"><button id="copy-passphrase" class="btn btn-vault-secondary" type="button" hidden>复制口令</button><button id="copy-credential" class="btn btn-vault-primary" type="button">复制凭据</button></footer>
+  </dialog>
+
+  <dialog id="prompt-dialog" class="vault-dialog" aria-labelledby="prompt-title">
+    <header class="dialog-head"><h2 id="prompt-title">AI 接入提示词</h2><button class="icon-close" type="button" data-close aria-label="关闭"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
+    <div class="dialog-body"><p class="form-hint">选中并复制这段提示词，再粘贴给本机 Agent。</p><textarea id="prompt-text" class="form-control code-text mt-2" rows="10" readonly spellcheck="false" aria-label="AI 接入提示词"></textarea></div>
+    <footer class="dialog-foot"><button class="btn btn-vault-secondary" type="button" data-close>关闭</button><button id="recopy-prompt" class="btn btn-vault-primary" type="button"><i class="bi bi-copy" aria-hidden="true"></i> 复制</button></footer>
+  </dialog>
+
+  <dialog id="delete-dialog" class="vault-dialog narrow" aria-labelledby="delete-title">
+    <header class="dialog-head"><h2 id="delete-title">删除服务器记录</h2><button class="icon-close" type="button" data-close aria-label="关闭"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
+    <div class="dialog-body"><p id="delete-message"></p><p id="delete-error" class="form-error" role="alert" hidden></p></div>
+    <footer class="dialog-foot"><button class="btn btn-vault-secondary" type="button" data-close>取消</button><button id="confirm-delete" class="btn btn-danger" type="button">删除记录</button></footer>
+  </dialog>
+
+  <output id="toast" class="vault-toast" aria-live="polite" hidden></output>
+</body>
+</html>

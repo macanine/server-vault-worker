@@ -1,0 +1,23 @@
+{
+  "name": "server-vault-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup-local.mjs",
+    "login:token": "node scripts/setup-local.mjs --show-token",
+    "assets": "node scripts/build-assets.mjs",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "dev": "npm run assets && wrangler dev --ip 127.0.0.1 --port 8791",
+    "check": "tsc --noEmit && node --check public/app.js",
+    "deploy": "npm run assets && wrangler deploy"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.8",
+    "bootstrap-icons": "^1.13.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261123.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.158.0"
+  }
+}
