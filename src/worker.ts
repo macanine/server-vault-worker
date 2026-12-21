@@ -28,7 +28,8 @@ function secured(response: Response) {
   headers.set('Referrer-Policy', 'no-referrer');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'DENY');
-  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  // Ant Design Vue v4 会在运行时注入 <style> 标签；script-src 保持严格 'self'。
+  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -109,7 +110,7 @@ function agentPrompt(origin: string, token: string | null, target: string | null
   const firstRequest = target ? `GET /api/servers/${target}` : 'GET /api/servers';
   return [
     '你是我本机的 Server Vault 管理 Agent。请用下面的 API 按我的指示管理服务器记录、备注、SSH 登录密码和私钥。',
-    `API 基址：${origin}。先执行 ${firstRequest}，然后按任务操作。` ,
+    `API 基址：${origin}。先执行 ${firstRequest}，然后按任务操作。`,
     token ? `每次请求须含请求头 Authorization: Bearer ${token}` : '本机回环地址可直接访问。',
     '约定：写入使用 Content-Type: application/json。',
     'GET /api/servers 列出服务器，GET /api/servers/<ID> 读取单台资料。',
@@ -122,6 +123,35 @@ function agentPrompt(origin: string, token: string | null, target: string | null
   ].join('\n');
 }
 
+function cliSetupSnippet(origin: string, token: string | null) {
+  if (!token) {
+    return `node ~/.agents/skills/server-vault/scripts/sv.mjs auth set --url ${origin}`;
+  }
+  return `printf '%s' '${token}' | node ~/.agents/skills/server-vault/scripts/sv.mjs auth set --url ${origin} --token-stdin`;
+}
+
+function skillManifest(origin: string) {
+  return {
+    name: 'server-vault',
+    version: '2.0.0',
+    origin,
+    auth: {
+      type: 'bearer',
+      header: 'Authorization: Bearer <VAULT_AGENT_TOKEN>',
+      configFile: '~/.config/server-vault/config.json',
+      envVars: ['SERVER_VAULT_URL', 'SERVER_VAULT_TOKEN', 'SERVER_VAULT_PROFILE'],
+    },
+    endpoints: [
+      { method: 'GET', path: '/api/servers', summary: '列出全部服务器（不含凭据）' },
+      { method: 'GET', path: '/api/servers/:id', summary: '读取单台服务器元数据与 revision' },
+      { method: 'GET', path: '/api/servers/:id/credential', summary: '按需读取密码或 SSH 私钥' },
+      { method: 'POST', path: '/api/servers', summary: '新增服务器记录' },
+      { method: 'PATCH', path: '/api/servers/:id', summary: '带 revision 乐观锁更新记录（409 冲突）' },
+      { method: 'DELETE', path: '/api/servers/:id?revision=<n>', summary: '带 revision 删除记录' },
+    ],
+  };
+}
+
 async function api(request: Request, url: URL, env: Env, local: boolean) {
   const path = url.pathname;
   const method = request.method;
@@ -131,6 +161,12 @@ async function api(request: Request, url: URL, env: Env, local: boolean) {
   const origin = request.headers.get('Origin');
   if (method !== 'GET' && origin && origin !== url.origin) throw new HttpError(403, '跨站写入请求已拒绝。');
   if (path === '/api/session') return session(request, env, local);
+  if (path === '/api/meta' && method === 'GET') {
+    return json({ name: 'Server Vault', version: '2.0.0', local, skillEndpoint: '/api/skill' });
+  }
+  if (path === '/api/skill' && method === 'GET') {
+    return json(skillManifest(url.origin));
+  }
 
   const admin = local || await isAdmin(request, env.DB);
   if (!admin && !await isAgent(request, env.VAULT_AGENT_TOKEN)) throw new HttpError(401, '请登录或提供 Agent 令牌。');
@@ -139,7 +175,14 @@ async function api(request: Request, url: URL, env: Env, local: boolean) {
     if (!local && !AGENT_TOKEN.test(env.VAULT_AGENT_TOKEN ?? '')) throw new HttpError(503, '请为 Worker 配置 Agent 令牌。');
     const { serverId } = await body(request);
     if (serverId !== null && (typeof serverId !== 'string' || !UUID.test(serverId))) throw new HttpError(400, '服务器记录 ID 无效。');
-    return json({ prompt: agentPrompt(url.origin, local ? null : env.VAULT_AGENT_TOKEN, serverId) });
+    const token = local ? null : env.VAULT_AGENT_TOKEN;
+    return json({
+      prompt: agentPrompt(url.origin, token, serverId),
+      cliSetup: cliSetupSnippet(url.origin, token),
+      origin: url.origin,
+      tokenMasked: token ? `${token.slice(0, 12)}…${token.slice(-4)}` : null,
+      local,
+    });
   }
 
   const rowPath = /^\/api\/servers\/([^/]+)(\/credential)?$/.exec(path);

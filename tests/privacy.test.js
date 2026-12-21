@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { maskIpAddresses } from '../public/privacy.js';
+import { maskIpAddresses } from '../web/src/privacy.ts';
 
 test('masks IPv4 hosts, including addresses in notes and URLs', () => {
   assert.equal(maskIpAddresses('192.0.2.41'), '192.0.•••.•••');
